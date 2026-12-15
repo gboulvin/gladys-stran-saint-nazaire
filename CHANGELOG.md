@@ -13,5 +13,17 @@ the notes of the version's GitHub Release.
 ### Added
 
 - First version of the STRAN Saint-Nazaire integration, created from the Gladys JavaScript template.
+- Followed stops as devices (next and following departure in minutes, next departure as text), computed every minute from the official GTFS timetable of the network, cached under `/data`.
+- `departure_soon` scene trigger, `next_departure` and `refresh_schedule` scene actions, `next_departures` dashboard widget, `check_stops` configuration button.
+- Manifest: `cloud` transport, `countries: ["FR"]` (Gladys 5.3.0 or later), descriptions and texts in English, French, German and Spanish; documentation in the four languages.
+- Cover image drawn for the integration.
+
+### Changed
+
+- The SDK `@gladysassistant/integration-sdk` is at its latest version (0.16.1).
+
+### Removed
+
+- The template demo code (weather station, plug, light, switch, motion sensor, camera, Open-Meteo driver) with its manifest entries, tests and documentation.
 
 [Unreleased]: https://github.com/gboulvin/gladys-stran-saint-nazaire/commits/main
