@@ -1,45 +1,49 @@
 // -----------------------------------------------------------------------------
-// Integration configuration.
-//
-// The configuration is filled in by the user in Gladys, from the `config_schema`
-// declared in `gladys-assistant-integration.json`. The SDK fetches it for you
-// (`gladys.getConfig()`) and notifies you of every change through
-// `gladys.onConfigUpdated()`.
-//
-// This module only provides defaults and normalizes the received object, so the
-// rest of the code never has to deal with `undefined`.
+// Integration configuration, filled in by the user from the `config_schema` of
+// `gladys-assistant-integration.json`. This module provides the defaults and
+// normalizes the received object, so the rest of the code never deals with
+// `undefined`.
 // -----------------------------------------------------------------------------
+
+// Official open data of the network (Ycéo / STRAN), through the stable
+// data.gouv.fr address that redirects to the current GTFS file.
+export const DEFAULT_GTFS_URL =
+  'https://www.data.gouv.fr/api/1/datasets/r/a1867718-7921-42a6-b672-c53b8c583aa3';
+
+export const MAX_STOPS = 5;
 
 // Defaults: they MUST stay consistent with the `default` values declared in the
 // `config_schema` of the manifest.
 export const DEFAULT_CONFIG = {
-  latitude: 48.8566, // Paris
-  longitude: 2.3522,
-  unit: 'celsius', // 'celsius' | 'fahrenheit'
-  // Seconds between two reads of the polled sensors. Gladys polls at most once
-  // a minute: slower intervals are applied by skipping polls (see
-  // createPoller in src/devices/index.js).
-  poll_frequency: 300,
-  // Reserved key (NOT in config_schema): because the manifest declares both
-  // 'local' and 'cloud' in its `transports` field, Gladys shows a standard
-  // "Prefer the local connection" toggle and sends the user's choice here.
-  // Read-only for the integration; defaults to true.
-  GLADYS_PREFER_LOCAL: true,
+  stops: 'Hôtel de Ville',
+  lines: '',
+  alert_minutes: 5,
+  gtfs_url: DEFAULT_GTFS_URL,
 };
+
+const splitList = (value) =>
+  String(value ?? '')
+    .split(/[,;]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 
 /**
  * Merge the user config with the defaults.
  * @param {Record<string, unknown>} raw config returned by the SDK
  */
 export function normalizeConfig(raw = {}) {
+  const alert = Number(raw.alert_minutes ?? DEFAULT_CONFIG.alert_minutes);
   return {
     ...DEFAULT_CONFIG,
     ...raw,
-    // Force the types: config may arrive as strings from a form.
-    latitude: Number(raw.latitude ?? DEFAULT_CONFIG.latitude),
-    longitude: Number(raw.longitude ?? DEFAULT_CONFIG.longitude),
-    poll_frequency: Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency),
-    // The preference is a boolean; anything but an explicit false means true.
-    GLADYS_PREFER_LOCAL: raw.GLADYS_PREFER_LOCAL !== false,
+    stops: String(raw.stops ?? DEFAULT_CONFIG.stops),
+    lines: String(raw.lines ?? DEFAULT_CONFIG.lines),
+    alert_minutes: Number.isFinite(alert)
+      ? Math.min(30, Math.max(1, Math.round(alert)))
+      : DEFAULT_CONFIG.alert_minutes,
+    gtfs_url: String(raw.gtfs_url || DEFAULT_CONFIG.gtfs_url),
+    // Parsed lists, derived from the two text fields above.
+    stopList: splitList(raw.stops ?? DEFAULT_CONFIG.stops).slice(0, MAX_STOPS),
+    lineList: splitList(raw.lines ?? DEFAULT_CONFIG.lines),
   };
 }

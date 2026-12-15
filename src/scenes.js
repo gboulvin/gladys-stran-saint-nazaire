@@ -1,41 +1,47 @@
 // -----------------------------------------------------------------------------
-// Scene actions (SDK v0.14+, Gladys 5.1+).
+// Scene actions: operations a scene author places in a scene. Each one is
+// declared in the manifest `scene_actions` field and handled here, keyed by the
+// same `key`; index.js registers them with `gladys.onSceneAction`.
 //
-// A scene action is an OPERATION a scene author places in a scene, with
-// parameters and a result: "identify this device", "take a snapshot", "clean
-// these rooms". Each one is declared in the manifest `scene_actions` field
-// (key, label, `fields` in the config_schema grammar, scalar `outputs`) and
-// handled here, keyed by that same `key`; index.js registers every entry with
-// `gladys.onSceneAction(key, ...)`.
-//
-// Scene TRIGGERS are the other direction ("this happened"): they are fired by
-// the device that observes the event, see src/devices/motionSensor.js.
-//
-// The rules that matter:
-//   - `fields` arrive RESOLVED: scene variables substituted, defaults applied,
-//     validated by the core; a `"source": "devices"` field is the chosen
-//     device external_id;
-//   - resolve an object of the declared `outputs` (scalars only), readable by
-//     the following actions of the scene, or `undefined` for none. Keys not
-//     declared in the manifest are dropped by the core;
-//   - throwing fails THIS action only: the scene logs it and continues. A
-//     scene action is never a condition: return an output and let the scene
-//     author gate on it;
-//   - never fire a scene event as a consequence of a received action: a scene
-//     bound to that event would loop through the integration.
+// Rules: `fields` arrive resolved; resolve an object of the declared scalar
+// `outputs`; a thrown error fails THIS action only. Scene TRIGGERS are the
+// other direction: see src/stops.js.
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
-import { signalDevice } from './devices/index.js';
+import { network } from './network.js';
+import { formatTime, nextDepartures } from './gtfs.js';
+import { findStation } from './stops.js';
 
 const logger = createLogger({ name: 'scenes' });
 
 export const SCENE_ACTIONS = {
-  // The ack is awaited under the action's `timeout_seconds` (15 s in the
-  // manifest), counted from the moment the scene reaches the action.
-  async identify_device(gladys, { fields, config }) {
-    logger.info(`Scene action identify_device <- ${fields.device}`);
-    const signalled = await signalDevice(gladys, fields.device, config);
-    return { signalled };
+  // Next departure of a stop, optionally of one line only.
+  async next_departure(gladys, { fields, config, now = new Date() }) {
+    logger.info(`Scene action next_departure <- ${fields.device}`);
+    const schedule = await network.getSchedule(config);
+    const station = findStation(gladys, schedule, fields.device);
+    const [next] = station
+      ? nextDepartures(schedule, station.id, now, { limit: 1, line: fields.line })
+      : [];
+    // Not a failure: a scene action is never a condition, the scene author
+    // gates the following actions on `found`.
+    if (!next) {
+      return { found: false, minutes: 0, line: '', headsign: '', time: '' };
+    }
+    return {
+      found: true,
+      minutes: next.minutes,
+      line: next.line,
+      headsign: next.headsign,
+      time: formatTime(next.at),
+    };
+  },
+
+  // Download the timetable again (the feed is cached for a day).
+  async refresh_schedule(gladys, { config }) {
+    logger.info('Scene action refresh_schedule');
+    const schedule = await network.getSchedule(config, { force: true });
+    return { stops: schedule.stations.length };
   },
 };
